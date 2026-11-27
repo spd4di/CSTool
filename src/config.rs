@@ -1,5 +1,4 @@
-//! Settings stored as JSON in %LOCALAPPDATA%\CSTool\config.json.
-//! 设置以 JSON 形式保存在 %LOCALAPPDATA%\CSTool\config.json。
+//! Settings stored as JSON in %LOCALAPPDATA%\CSTool\config.json (or ~/.config/cstool/config.json on Unix).
 
 use serde_json::{json, Value};
 use std::path::PathBuf;
@@ -7,23 +6,22 @@ use std::path::PathBuf;
 pub const MAX_DELAY: u32 = 10;
 pub const DEFAULT_PORT: u16 = 3210;
 
-#[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum TargetType {
-    Window,
-    Url,
-    App,
+    Window = 0,
+    Url = 1,
+    App = 2,
+    Pov = 3,
 }
 
-#[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Action {
-    None,
-    Close,
-    Pause,
+    None = 0,
+    Close = 1,
+    Pause = 2,
 }
 
-/// A window the user picked from the list of open applications.
-/// 用户从已打开应用列表中选择的窗口。
-#[derive(Clone, PartialEq, Debug, Default)]
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub struct WindowSel {
     pub hwnd: isize,
     pub pid: u32,
@@ -46,6 +44,11 @@ pub struct Config {
     pub check_updates: bool,
     pub port: u16,
     pub cs2_path: String,
+    pub pov_player: String,
+    pub pov_map_override: String,
+    pub pov_pinned_bvid: String,
+    pub pov_index: usize,
+    pub pov_fallback_any_player: bool,
 }
 
 impl Default for Config {
@@ -55,9 +58,8 @@ impl Default for Config {
             auto_switch_out: true,
             target_type: TargetType::Window,
             window: None,
-            url: "https://www.bilibili.com".into(),
+            url: "https://space.bilibili.com/372881010".into(),
             app: String::new(),
-            // Four seconds leaves time to watch the whole death camera. 4 秒可以看完完整的死亡视角。
             delay: 4,
             return_delay: 0,
             action: Action::None,
@@ -65,6 +67,11 @@ impl Default for Config {
             check_updates: true,
             port: DEFAULT_PORT,
             cs2_path: String::new(),
+            pov_player: String::new(),
+            pov_map_override: String::new(),
+            pov_pinned_bvid: String::new(),
+            pov_index: 0,
+            pov_fallback_any_player: true,
         }
     }
 }
@@ -79,16 +86,24 @@ fn text(value: &Value, fallback: &str) -> String {
 
 impl Config {
     pub fn path() -> PathBuf {
-        let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_default();
-        base.join("CSTool").join("config.json")
+        if let Some(local_app) = std::env::var_os("LOCALAPPDATA") {
+            return PathBuf::from(local_app).join("CSTool").join("config.json");
+        }
+        if let Some(home) = std::env::var_os("HOME") {
+            return PathBuf::from(home).join(".config").join("cstool").join("config.json");
+        }
+        PathBuf::from("config.json")
     }
 
     pub fn load() -> Config {
         let default = Config::default();
-        let Ok(raw) = std::fs::read(Self::path()) else { return default };
-        // Notepad and PowerShell may add a UTF-8 byte-order mark. 记事本和 PowerShell 可能会加上 UTF-8 BOM。
+        let Ok(raw) = std::fs::read(Self::path()) else {
+            return default;
+        };
         let raw = raw.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&raw);
-        let Ok(v) = serde_json::from_slice::<Value>(raw) else { return default };
+        let Ok(v) = serde_json::from_slice::<Value>(raw) else {
+            return default;
+        };
         let window = v.get("window").filter(|w| w.is_object()).map(|w| WindowSel {
             hwnd: w["hwnd"].as_i64().unwrap_or(0) as isize,
             pid: w["pid"].as_u64().unwrap_or(0) as u32,
@@ -101,6 +116,7 @@ impl Config {
             target_type: match v["target_type"].as_str() {
                 Some("url") => TargetType::Url,
                 Some("app") => TargetType::App,
+                Some("pov") => TargetType::Pov,
                 _ => TargetType::Window,
             },
             window: window.filter(|w| !w.path.is_empty()),
@@ -115,23 +131,34 @@ impl Config {
             },
             release_input: v["release_input"].as_bool().unwrap_or(false),
             check_updates: v["check_updates"].as_bool().unwrap_or(default.check_updates),
-            port: v["port"].as_u64().filter(|p| (1..=65535).contains(p)).unwrap_or(DEFAULT_PORT as u64) as u16,
+            port: v["port"]
+                .as_u64()
+                .filter(|p| (1..=65535).contains(p))
+                .unwrap_or(DEFAULT_PORT as u64) as u16,
             cs2_path: text(&v["cs2_path"], ""),
+            pov_player: text(&v["pov_player"], "").trim().to_string(),
+            pov_map_override: text(&v["pov_map_override"], "").trim().to_string(),
+            pov_pinned_bvid: text(&v["pov_pinned_bvid"], "").trim().to_string(),
+            pov_index: v["pov_index"].as_u64().unwrap_or(0) as usize,
+            pov_fallback_any_player: v["pov_fallback_any_player"]
+                .as_bool()
+                .unwrap_or(default.pov_fallback_any_player),
         }
     }
 
-    pub fn save(&self) {
+    pub fn to_json_value(&self) -> Value {
         let window = match &self.window {
             Some(w) => json!({"hwnd": w.hwnd, "pid": w.pid, "path": w.path, "title": w.title}),
             None => Value::Null,
         };
-        let v = json!({
+        json!({
             "enabled": self.enabled,
             "auto_switch_out": self.auto_switch_out,
             "target_type": match self.target_type {
                 TargetType::Window => "window",
                 TargetType::Url => "url",
                 TargetType::App => "app",
+                TargetType::Pov => "pov",
             },
             "window": window,
             "url": self.url,
@@ -147,7 +174,74 @@ impl Config {
             "check_updates": self.check_updates,
             "port": self.port,
             "cs2_path": self.cs2_path,
-        });
+            "pov_player": self.pov_player,
+            "pov_map_override": self.pov_map_override,
+            "pov_pinned_bvid": self.pov_pinned_bvid,
+            "pov_index": self.pov_index,
+            "pov_fallback_any_player": self.pov_fallback_any_player,
+        })
+    }
+
+    pub fn apply_patch(&mut self, v: &Value) {
+        if let Some(b) = v.get("enabled").and_then(|x| x.as_bool()) {
+            self.enabled = b;
+        }
+        if let Some(b) = v.get("auto_switch_out").and_then(|x| x.as_bool()) {
+            self.auto_switch_out = b;
+        }
+        if let Some(s) = v.get("target_type").and_then(|x| x.as_str()) {
+            self.target_type = match s {
+                "url" => TargetType::Url,
+                "app" => TargetType::App,
+                "pov" => TargetType::Pov,
+                _ => TargetType::Window,
+            };
+        }
+        if let Some(s) = v.get("url").and_then(|x| x.as_str()) {
+            self.url = s.trim().to_string();
+        }
+        if let Some(s) = v.get("app").and_then(|x| x.as_str()) {
+            self.app = s.trim().to_string();
+        }
+        if let Some(d) = v.get("delay") {
+            if d.is_i64() || d.is_u64() {
+                self.delay = delay(d, self.delay);
+            }
+        }
+        if let Some(d) = v.get("return_delay") {
+            if d.is_i64() || d.is_u64() {
+                self.return_delay = delay(d, self.return_delay);
+            }
+        }
+        if let Some(s) = v.get("action").and_then(|x| x.as_str()) {
+            self.action = match s {
+                "close" => Action::Close,
+                "pause" => Action::Pause,
+                _ => Action::None,
+            };
+        }
+        if let Some(b) = v.get("release_input").and_then(|x| x.as_bool()) {
+            self.release_input = b;
+        }
+        if let Some(s) = v.get("pov_player").and_then(|x| x.as_str()) {
+            self.pov_player = s.trim().to_string();
+        }
+        if let Some(s) = v.get("pov_map_override").and_then(|x| x.as_str()) {
+            self.pov_map_override = s.trim().to_string();
+        }
+        if let Some(s) = v.get("pov_pinned_bvid").and_then(|x| x.as_str()) {
+            self.pov_pinned_bvid = s.trim().to_string();
+        }
+        if let Some(n) = v.get("pov_index").and_then(|x| x.as_u64()) {
+            self.pov_index = n as usize;
+        }
+        if let Some(b) = v.get("pov_fallback_any_player").and_then(|x| x.as_bool()) {
+            self.pov_fallback_any_player = b;
+        }
+    }
+
+    pub fn save(&self) {
+        let v = self.to_json_value();
         let path = Self::path();
         if let Some(dir) = path.parent() {
             let _ = std::fs::create_dir_all(dir);

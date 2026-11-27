@@ -1,3 +1,4 @@
+#[cfg(windows)]
 fn main() {
     // Embed the icon and the manifest (visual styles + DPI awareness).
     // 嵌入图标和清单（视觉样式 + DPI 感知）。
@@ -6,3 +7,6 @@ fn main() {
     res.set_manifest_file("assets/app.manifest");
     res.compile().expect("failed to embed resources");
 }
+
+#[cfg(not(windows))]
+fn main() {}

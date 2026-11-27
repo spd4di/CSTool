@@ -1,0 +1,31 @@
+name: Build Windows Executable
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Run unit tests
+        run: cargo test --locked
+
+      - name: Build release binary
+        run: cargo build --release --locked
+
+      - name: Upload cstool.exe artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: cstool-windows-x64
+          path: |
+            target/release/cstool.exe
+            assets/pov_catalog.sample.json
+            tools/sync_pov_catalog.py

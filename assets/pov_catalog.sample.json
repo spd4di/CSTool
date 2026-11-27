@@ -1,0 +1,54 @@
+{
+  "updated_at": 1732600000,
+  "source_mid": "372881010",
+  "items": [
+    {
+      "bvid": "BV1xx411c7mD",
+      "url": "https://www.bilibili.com/video/BV1xx411c7mD",
+      "title": "donk Mirage 荒漠迷城 34杀 POV Demo",
+      "player": "donk",
+      "map": "de_mirage",
+      "pubdate": 1732500000
+    },
+    {
+      "bvid": "BV1yy411c7mE",
+      "url": "https://www.bilibili.com/video/BV1yy411c7mE",
+      "title": "donk Inferno 炼狱小镇香蕉道突破 POV",
+      "player": "donk",
+      "map": "de_inferno",
+      "pubdate": 1732400000
+    },
+    {
+      "bvid": "BV1zz411c7mF",
+      "url": "https://www.bilibili.com/video/BV1zz411c7mF",
+      "title": "m0NESY Dust2 炙热沙城2 AWP 个人视角",
+      "player": "m0NESY",
+      "map": "de_dust2",
+      "pubdate": 1732300000
+    },
+    {
+      "bvid": "BV1aa411c7mG",
+      "url": "https://www.bilibili.com/video/BV1aa411c7mG",
+      "title": "ZywOo Ancient 远古遗迹全能主点 POV",
+      "player": "ZywOo",
+      "map": "de_ancient",
+      "pubdate": 1732200000
+    },
+    {
+      "bvid": "BV1bb411c7mH",
+      "url": "https://www.bilibili.com/video/BV1bb411c7mH",
+      "title": "NiKo Nuke 核子危机外场控制 POV",
+      "player": "NiKo",
+      "map": "de_nuke",
+      "pubdate": 1732100000
+    },
+    {
+      "bvid": "BV1cc411c7mJ",
+      "url": "https://www.bilibili.com/video/BV1cc411c7mJ",
+      "title": "ropz Mirage 荒漠迷城B小自由人 POV",
+      "player": "ropz",
+      "map": "de_mirage",
+      "pubdate": 1732000000
+    }
+  ]
+}

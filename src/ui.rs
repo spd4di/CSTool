@@ -165,7 +165,7 @@ fn build() {
     header("死亡后切到", 112);
     label("目标类型", 20, 140, 84, -1);
     add(w!("COMBOBOX"), "", CBS_DROPDOWNLIST_ | WS_VSCROLL_ | WS_TAB, 0, 108, 136, 312, 200, ID_TYPE, false);
-    for name in ["当前打开的应用", "网页", "本地程序"] {
+    for name in ["当前打开的应用", "网页", "本地程序", "POV 自动匹配 (Web控制台)"] {
         add_string(ID_TYPE, name);
     }
     label("目标", 20, 172, 84, ID_TARGET_LABEL);
@@ -313,8 +313,8 @@ fn update_target() {
     };
     show_item(ID_WINDOW, kind == TargetType::Window);
     show_item(ID_REFRESH, kind == TargetType::Window);
-    show_item(ID_TARGET_HINT, kind == TargetType::Window);
-    show_item(ID_TARGET, kind != TargetType::Window);
+    show_item(ID_TARGET_HINT, matches!(kind, TargetType::Window | TargetType::Pov));
+    show_item(ID_TARGET, matches!(kind, TargetType::Url | TargetType::App));
     show_item(ID_BROWSE, kind == TargetType::App);
     unsafe {
         let width = if kind == TargetType::Url { 312 } else { 232 };
@@ -324,14 +324,18 @@ fn update_target() {
         TargetType::Window => "应用窗口",
         TargetType::Url => "网址",
         TargetType::App => "程序路径",
+        TargetType::Pov => "POV 控制台",
     });
+    if kind == TargetType::Pov {
+        set_text(ID_TARGET_HINT, "请在托盘右键打开「Web 控制台 (POV)」选择选手与片单");
+    }
     a.ui.loading.set(true);
     set_text(ID_TARGET, &target_text);
     a.ui.loading.set(false);
 
     let actions = match kind {
         TargetType::Window => ["无", "切回时关闭所选窗口", "切出时播放媒体，切回时暂停"],
-        TargetType::Url => ["无", "切回时强制关闭所有浏览器进程", "切出时播放媒体，切回时暂停"],
+        TargetType::Url | TargetType::Pov => ["无", "切回时强制关闭所有浏览器进程", "切出时播放媒体，切回时暂停"],
         TargetType::App => ["无", "切回时强制关闭该程序的进程", "切出时播放媒体，切回时暂停"],
     };
     send(ID_ACTION, CB_RESETCONTENT_, 0, 0);
@@ -544,6 +548,7 @@ fn on_command(id: i32, code: u32) {
             let target_type = match send(ID_TYPE, CB_GETCURSEL_, 0, 0) {
                 1 => TargetType::Url,
                 2 => TargetType::App,
+                3 => TargetType::Pov,
                 _ => TargetType::Window,
             };
             {
@@ -551,6 +556,7 @@ fn on_command(id: i32, code: u32) {
                 cfg.target_type = target_type;
                 cfg.save();
             }
+            crate::sync_shared_from_cfg();
             update_target();
         }
         (ID_WINDOW, CBN_SELCHANGE_) => {
@@ -561,6 +567,7 @@ fn on_command(id: i32, code: u32) {
                 cfg.window = picked;
                 cfg.save();
             }
+            crate::sync_shared_from_cfg();
             set_text(ID_TARGET_HINT, "");
         }
         (ID_REFRESH, _) => fill_windows(),
@@ -568,13 +575,16 @@ fn on_command(id: i32, code: u32) {
             let mut buffer = [0u16; 2048];
             unsafe { GetWindowTextW(item(ID_TARGET), &mut buffer) };
             let text = from_wide(&buffer).trim().to_string();
-            let mut cfg = app().cfg.borrow_mut();
-            match cfg.target_type {
-                TargetType::App => cfg.app = text,
-                TargetType::Url => cfg.url = text,
-                TargetType::Window => return,
+            {
+                let mut cfg = app().cfg.borrow_mut();
+                match cfg.target_type {
+                    TargetType::App => cfg.app = text,
+                    TargetType::Url => cfg.url = text,
+                    TargetType::Window | TargetType::Pov => return,
+                }
+                cfg.save();
             }
-            cfg.save();
+            crate::sync_shared_from_cfg();
         }
         (ID_BROWSE, _) => browse_program(),
         (ID_ACTION, CBN_SELCHANGE_) => {
@@ -583,9 +593,12 @@ fn on_command(id: i32, code: u32) {
                 2 => Action::Pause,
                 _ => Action::None,
             };
-            let mut cfg = app().cfg.borrow_mut();
-            cfg.action = action;
-            cfg.save();
+            {
+                let mut cfg = app().cfg.borrow_mut();
+                cfg.action = action;
+                cfg.save();
+            }
+            crate::sync_shared_from_cfg();
         }
         (ID_CS2_BROWSE, _) => browse_cs2(),
         (ID_CFG_WRITE, _) => write_cfg(),
@@ -765,5 +778,11 @@ pub fn sync_enabled() {
     if !app().ui.hwnd.get().0.is_null() {
         sync_mode_selection();
         update_status();
+    }
+}
+
+pub fn sync_from_config() {
+    if !app().ui.hwnd.get().0.is_null() {
+        load();
     }
 }

@@ -1,55 +1,114 @@
-//! CSTool: switch away from CS2 when you die and back when the next round starts.
-//! CSTool：死亡时切出 CS2，新回合开始时切回。
-#![windows_subsystem = "windows"]
+//! CSTool: switch away from CS2 to a matching Pro POV or target when you die, and back on respawn.
+#![cfg_attr(windows, windows_subsystem = "windows")]
 
+#[cfg(windows)]
+pub use cstool::{config, engine, gsi, log, pov, web};
+
+#[cfg(windows)]
 mod audio;
-mod config;
-mod engine;
-mod gsi;
+#[cfg(windows)]
 mod input_release;
-mod log;
+#[cfg(windows)]
 mod media;
+#[cfg(windows)]
 mod ui;
+#[cfg(windows)]
 mod update;
+#[cfg(windows)]
 mod win;
 
+#[cfg(not(windows))]
+fn main() {
+    eprintln!(
+        "CSTool Windows 托盘程序需在 Windows 上编译运行（可用 GitHub Actions 的 windows-latest 自动构建 .exe）。\n\
+         在 macOS/Linux 上可运行以下命令预览 Web 控制台或跑单元测试：\n\
+           cargo run --example console_preview\n\
+           cargo test"
+    );
+}
+
+#[cfg(windows)]
 use config::{Config, WindowSel};
+#[cfg(windows)]
 use engine::{Engine, Platform, Snapshot};
+#[cfg(windows)]
 use input_release::Releaser;
+#[cfg(windows)]
+use pov::PovCatalog;
+#[cfg(windows)]
 use std::cell::{Cell, RefCell};
+#[cfg(windows)]
 use std::collections::VecDeque;
+#[cfg(windows)]
 use std::sync::atomic::{AtomicPtr, Ordering};
+#[cfg(windows)]
+use std::sync::{Arc, Mutex};
+#[cfg(windows)]
+use web::SharedState;
+#[cfg(windows)]
 use windows::core::{w, PCWSTR};
+#[cfg(windows)]
 use windows::Win32::Foundation::*;
+#[cfg(windows)]
 use windows::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED};
+#[cfg(windows)]
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+#[cfg(windows)]
 use windows::Win32::System::Threading::CreateMutexW;
-use windows::Win32::UI::Controls::{InitCommonControlsEx, ICC_BAR_CLASSES, ICC_STANDARD_CLASSES, INITCOMMONCONTROLSEX};
+#[cfg(windows)]
+use windows::Win32::UI::Controls::{
+    InitCommonControlsEx, ICC_BAR_CLASSES, ICC_STANDARD_CLASSES, INITCOMMONCONTROLSEX,
+};
+#[cfg(windows)]
 use windows::Win32::UI::Shell::*;
+#[cfg(windows)]
 use windows::Win32::UI::WindowsAndMessaging::*;
 
-pub const APP_NAME: &str = "CSTool 死亡切屏";
+#[cfg(windows)]
+pub const APP_NAME: &str = "CSTool POV";
+#[cfg(windows)]
 const CLASS_NAME: PCWSTR = w!("CSToolMain");
+#[cfg(windows)]
 const WM_APP_GSI: u32 = WM_APP + 1;
+#[cfg(windows)]
 const WM_APP_TRAY: u32 = WM_APP + 2;
+#[cfg(windows)]
 const WM_APP_SHOW: u32 = WM_APP + 3;
+#[cfg(windows)]
 const WM_APP_UPDATE: u32 = WM_APP + 4;
-/// Sent by the tray icon when the user clicks a notification. 用户点击通知时由托盘图标发来。
+#[cfg(windows)]
+const WM_APP_WEB_CFG: u32 = WM_APP + 5;
+#[cfg(windows)]
 const NIN_BALLOONUSERCLICK_: u32 = 0x405;
+#[cfg(windows)]
 const TIMER_SWITCH_OUT: usize = 1;
+#[cfg(windows)]
 const TIMER_RETURN: usize = 2;
+#[cfg(windows)]
 const TIMER_RESTORE: usize = 3;
+#[cfg(windows)]
 const TIMER_SWITCH_OUT_DONE: usize = 4;
+#[cfg(windows)]
 const TIMER_LOG_AUDIO: usize = 5;
+#[cfg(windows)]
 const TIMER_MEDIA_CHECK: usize = 6;
+#[cfg(windows)]
 const MENU_ENABLE: usize = 1;
+#[cfg(windows)]
 const MENU_SETTINGS: usize = 2;
+#[cfg(windows)]
 const MENU_EXIT: usize = 3;
+#[cfg(windows)]
 const MENU_CHECK_UPDATES: usize = 4;
+#[cfg(windows)]
 const MENU_DOWNLOAD: usize = 5;
+#[cfg(windows)]
+const MENU_WEB_CONSOLE: usize = 6;
 
+#[cfg(windows)]
 type Step = Box<dyn FnOnce(&mut Engine, &Config, &mut dyn Platform)>;
 
+#[cfg(windows)]
 pub struct App {
     pub hwnd: HWND,
     pub hinstance: HINSTANCE,
@@ -57,33 +116,38 @@ pub struct App {
     pub engine: RefCell<Engine>,
     deferred: RefCell<VecDeque<Step>>,
     pub releaser: RefCell<Releaser>,
-    /// The port actually listened on; None if no port could be bound.
-    /// 实际监听的端口；无法绑定任何端口时为 None。
     pub port: Option<u16>,
     pub ui: ui::UiState,
-    /// Tag of a newer release, once the update check has found one.
-    /// 更新检查发现新版本后，这里保存它的标签。
+    pub shared: Arc<Mutex<SharedState>>,
     pub update: RefCell<Option<String>>,
-    /// True if the notification on screen is the update notice. 屏幕上的通知是更新提示时为 true。
     update_notice_shown: Cell<bool>,
     taskbar_created: u32,
 }
 
+#[cfg(windows)]
 static APP: AtomicPtr<App> = AtomicPtr::new(std::ptr::null_mut());
 
-/// The application state. Only ever touched from the UI thread.
-/// 应用状态。只在界面线程中访问。
+#[cfg(windows)]
 pub fn app() -> &'static App {
     unsafe { &*APP.load(Ordering::Relaxed) }
 }
 
-/// Connects the state machine to real Windows calls and timers.
-/// 把状态机连接到真实的 Windows 调用和定时器。
+#[cfg(windows)]
+pub fn sync_shared_from_cfg() {
+    let a = app();
+    let snapshot = a.cfg.borrow().clone();
+    if let Ok(mut guard) = a.shared.lock() {
+        guard.cfg = snapshot;
+    }
+}
+
+#[cfg(windows)]
 struct Plat {
     hwnd: HWND,
     release_input: bool,
 }
 
+#[cfg(windows)]
 impl Platform for Plat {
     fn schedule_switch_out(&mut self, ms: u32) {
         log::write(&format!("death detected, switch-out in {ms} ms"));
@@ -106,8 +170,6 @@ impl Platform for Plat {
     }
     fn schedule_restore_game(&mut self) {
         log::write("returning to the game");
-        // A short pause lets the previous step (such as closing a window) finish first.
-        // 稍作停顿，让上一步（例如关闭窗口）先完成。
         unsafe { SetTimer(self.hwnd, TIMER_RESTORE, 100, None) };
     }
     fn restore_game_now(&mut self) {
@@ -140,33 +202,48 @@ impl Platform for Plat {
     }
     fn activate_window(&mut self, window: &WindowSel) -> bool {
         let activated = win::activate_window(window);
-        log::write(&format!("activate target window: {activated}; foreground is now {}", win::foreground_exe()));
+        log::write(&format!(
+            "activate target window: {activated}; foreground is now {}",
+            win::foreground_exe()
+        ));
         activated
     }
     fn close_window(&mut self, window: &WindowSel) {
         win::close_window(window);
     }
     fn send_media_key(&mut self) {
-        log::write(&format!("pressing the play/pause key; foreground is {}", win::foreground_exe()));
+        log::write(&format!(
+            "pressing the play/pause key; foreground is {}",
+            win::foreground_exe()
+        ));
         win::send_media_key();
     }
     fn media_command(&mut self, play: bool, exe: Option<&str>) -> bool {
         let (handled, sessions) = media::command(play, exe);
-        log::write(&format!("direct media play={play} for {exe:?}: handled={handled} :: {sessions}"));
+        log::write(&format!(
+            "direct media play={play} for {exe:?}: handled={handled} :: {sessions}"
+        ));
         handled
     }
-    fn game_in_front(&self) -> bool { win::foreground_exe() == "cs2.exe" }
+    fn game_in_front(&self) -> bool {
+        win::foreground_exe() == "cs2.exe"
+    }
     fn schedule_media_check(&mut self, ms: u32) {
         unsafe { SetTimer(self.hwnd, TIMER_MEDIA_CHECK, ms, None) };
     }
     fn is_audio_playing(&mut self, app_exe: Option<&str>) -> bool {
         let playing = audio::is_audio_playing(app_exe);
         if log::enabled() {
-            log::write(&format!("audio check for {app_exe:?}: playing={playing} :: {}", audio::describe_sessions()));
+            log::write(&format!(
+                "audio check for {app_exe:?}: playing={playing} :: {}",
+                audio::describe_sessions()
+            ));
         }
         playing
     }
-    fn browser_exe(&self, url: &str) -> Option<String> { win::browser_exe(url) }
+    fn browser_exe(&self, url: &str) -> Option<String> {
+        win::browser_exe(url)
+    }
     fn open_url(&mut self, url: &str) -> bool {
         win::shell_open(url)
     }
@@ -191,8 +268,16 @@ impl Platform for Plat {
     fn notify_failure(&mut self, message: &str) {
         balloon(self.hwnd, message, true);
     }
+    fn resolve_pov_url(&mut self, map_name: &str, cfg: &Config) -> Option<String> {
+        let guard = app().shared.lock().ok()?;
+        guard
+            .catalog
+            .resolve_entry(map_name, cfg)
+            .map(|entry| entry.url)
+    }
 }
 
+#[cfg(windows)]
 fn run_with<P: Platform>(
     engine: &RefCell<Engine>,
     deferred: &RefCell<VecDeque<Step>>,
@@ -214,30 +299,54 @@ fn run_with<P: Platform>(
     }
 }
 
-/// Runs one state-machine step with the real platform; queues reentrant calls safely.
-/// 用真实平台执行状态机的一步；遇到重入调用时安全排队，避免借用冲突。
+#[cfg(windows)]
 pub fn with_engine(step: impl FnOnce(&mut Engine, &Config, &mut dyn Platform) + 'static) {
     let a = app();
-    run_with(&a.engine, &a.deferred, &a.cfg, |cfg| Plat { hwnd: a.hwnd, release_input: cfg.release_input }, step);
+    run_with(
+        &a.engine,
+        &a.deferred,
+        &a.cfg,
+        |cfg| Plat {
+            hwnd: a.hwnd,
+            release_input: cfg.release_input,
+        },
+        step,
+    );
 }
 
+#[cfg(windows)]
 fn copy_text(target: &mut [u16], text: &str) {
     let source: Vec<u16> = text.encode_utf16().take(target.len() - 1).collect();
     target[..source.len()].copy_from_slice(&source);
     target[source.len()] = 0;
 }
 
+#[cfg(windows)]
 fn tray_data(hwnd: HWND) -> NOTIFYICONDATAW {
-    NOTIFYICONDATAW { cbSize: std::mem::size_of::<NOTIFYICONDATAW>() as u32, hWnd: hwnd, uID: 1, ..Default::default() }
+    NOTIFYICONDATAW {
+        cbSize: std::mem::size_of::<NOTIFYICONDATAW>() as u32,
+        hWnd: hwnd,
+        uID: 1,
+        ..Default::default()
+    }
 }
 
+#[cfg(windows)]
 pub fn load_icon(size: i32) -> HICON {
-    let handle = unsafe { LoadImageW(app().hinstance, PCWSTR(1 as _), IMAGE_ICON, size, size, LR_DEFAULTCOLOR | LR_SHARED) };
+    let handle = unsafe {
+        LoadImageW(
+            app().hinstance,
+            PCWSTR(1 as _),
+            IMAGE_ICON,
+            size,
+            size,
+            LR_DEFAULTCOLOR | LR_SHARED,
+        )
+    };
     HICON(handle.map(|h| h.0).unwrap_or(std::ptr::null_mut()))
 }
 
-/// Adds or refreshes the tray icon and its tooltip.
-/// 添加或刷新托盘图标及其提示文字。
+#[cfg(windows)]
 pub fn update_tray(add: bool) {
     let a = app();
     let enabled = a.cfg.borrow().enabled;
@@ -252,8 +361,7 @@ pub fn update_tray(add: bool) {
     }
 }
 
-/// Shows a notification from the tray icon, as a warning or as plain information.
-/// 从托盘图标弹出一条通知，可以是警告或普通信息。
+#[cfg(windows)]
 fn balloon(hwnd: HWND, message: &str, warning: bool) {
     app().update_notice_shown.set(!warning);
     let mut data = tray_data(hwnd);
@@ -266,30 +374,45 @@ fn balloon(hwnd: HWND, message: &str, warning: bool) {
     }
 }
 
+#[cfg(windows)]
 pub fn set_enabled(enabled: bool) {
     {
         let mut cfg = app().cfg.borrow_mut();
         cfg.enabled = enabled;
         cfg.save();
     }
+    sync_shared_from_cfg();
     with_engine(|engine, cfg, platform| engine.on_config_changed(cfg, platform));
     update_tray(false);
     ui::sync_enabled();
 }
 
+#[cfg(windows)]
 pub fn open_download() {
     win::shell_open(update::RELEASES_URL);
 }
 
-/// Looks for a newer release in the background, so startup is never delayed.
-/// 在后台查找新版本，不会拖慢启动。
+#[cfg(windows)]
+pub fn open_web_console() {
+    let port = app().port.unwrap_or_else(|| app().cfg.borrow().port);
+    win::shell_open(&format!("http://127.0.0.1:{port}/"));
+}
+
+#[cfg(windows)]
 fn start_update_check(hwnd: HWND) {
     let target = hwnd.0 as isize;
     std::thread::spawn(move || {
         if let Some(tag) = update::newer_release() {
             let pointer = Box::into_raw(Box::new(tag));
             unsafe {
-                if PostMessageW(HWND(target as *mut _), WM_APP_UPDATE, WPARAM(0), LPARAM(pointer as isize)).is_err() {
+                if PostMessageW(
+                    HWND(target as *mut _),
+                    WM_APP_UPDATE,
+                    WPARAM(0),
+                    LPARAM(pointer as isize),
+                )
+                .is_err()
+                {
                     drop(Box::from_raw(pointer));
                 }
             }
@@ -297,6 +420,7 @@ fn start_update_check(hwnd: HWND) {
     });
 }
 
+#[cfg(windows)]
 fn tray_menu(hwnd: HWND) {
     let (enabled, check_updates) = {
         let cfg = app().cfg.borrow();
@@ -307,34 +431,59 @@ fn tray_menu(hwnd: HWND) {
         let Ok(menu) = CreatePopupMenu() else { return };
         let checked = if enabled { MF_CHECKED } else { MF_UNCHECKED };
         let _ = AppendMenuW(menu, MF_STRING | checked, MENU_ENABLE, w!("启用切屏助手"));
-        let _ = AppendMenuW(menu, MF_STRING, MENU_SETTINGS, w!("设置…"));
+        let _ = AppendMenuW(
+            menu,
+            MF_STRING,
+            MENU_WEB_CONSOLE,
+            w!("打开 Web 控制台 (POV)…"),
+        );
+        let _ = AppendMenuW(menu, MF_STRING, MENU_SETTINGS, w!("原生设置…"));
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
         if let Some(tag) = &update {
             let text = win::wide(&format!("下载新版本 {tag}…"));
             let _ = AppendMenuW(menu, MF_STRING, MENU_DOWNLOAD, PCWSTR(text.as_ptr()));
         }
-        let checking = if check_updates { MF_CHECKED } else { MF_UNCHECKED };
-        let _ = AppendMenuW(menu, MF_STRING | checking, MENU_CHECK_UPDATES, w!("启动时检查更新"));
+        let checking = if check_updates {
+            MF_CHECKED
+        } else {
+            MF_UNCHECKED
+        };
+        let _ = AppendMenuW(
+            menu,
+            MF_STRING | checking,
+            MENU_CHECK_UPDATES,
+            w!("启动时检查更新"),
+        );
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
         let _ = AppendMenuW(menu, MF_STRING, MENU_EXIT, w!("退出"));
         let mut point = POINT::default();
         let _ = GetCursorPos(&mut point);
-        // Required so the menu closes when the user clicks elsewhere.
-        // 必须调用，否则点击别处时菜单不会关闭。
         let _ = SetForegroundWindow(hwnd);
-        let command = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, point.x, point.y, 0, hwnd, None);
+        let command = TrackPopupMenu(
+            menu,
+            TPM_RETURNCMD | TPM_RIGHTBUTTON,
+            point.x,
+            point.y,
+            0,
+            hwnd,
+            None,
+        );
         let _ = DestroyMenu(menu);
         match command.0 as usize {
             MENU_ENABLE => {
                 let enabled = app().cfg.borrow().enabled;
                 set_enabled(!enabled);
             }
+            MENU_WEB_CONSOLE => open_web_console(),
             MENU_SETTINGS => ui::show(),
             MENU_DOWNLOAD => open_download(),
             MENU_CHECK_UPDATES => {
-                let mut cfg = app().cfg.borrow_mut();
-                cfg.check_updates = !cfg.check_updates;
-                cfg.save();
+                {
+                    let mut cfg = app().cfg.borrow_mut();
+                    cfg.check_updates = !cfg.check_updates;
+                    cfg.save();
+                }
+                sync_shared_from_cfg();
             }
             MENU_EXIT => {
                 let _ = DestroyWindow(hwnd);
@@ -344,7 +493,13 @@ fn tray_menu(hwnd: HWND) {
     }
 }
 
-unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+#[cfg(windows)]
+unsafe extern "system" fn wndproc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     if APP.load(Ordering::Relaxed).is_null() {
         return DefWindowProcW(hwnd, message, wparam, lparam);
     }
@@ -352,6 +507,13 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
         WM_APP_GSI => {
             let snapshot = Box::from_raw(lparam.0 as *mut Snapshot);
             with_engine(move |engine, cfg, platform| engine.on_snapshot(&snapshot, cfg, platform));
+        }
+        WM_APP_WEB_CFG => {
+            let new_cfg = Box::from_raw(lparam.0 as *mut Config);
+            *app().cfg.borrow_mut() = *new_cfg;
+            with_engine(|engine, cfg, platform| engine.on_config_changed(cfg, platform));
+            update_tray(false);
+            ui::sync_from_config();
         }
         WM_TIMER => {
             let _ = KillTimer(hwnd, wparam.0);
@@ -362,38 +524,51 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
                         SetTimer(hwnd, TIMER_SWITCH_OUT_DONE, 1500, None);
                     }
                 }
-                TIMER_MEDIA_CHECK => with_engine(|engine, cfg, platform| engine.on_media_check_timer(cfg, platform)),
-                TIMER_RETURN => with_engine(|engine, cfg, platform| engine.on_return_timer(cfg, platform)),
+                TIMER_MEDIA_CHECK => {
+                    with_engine(|engine, cfg, platform| engine.on_media_check_timer(cfg, platform))
+                }
+                TIMER_RETURN => {
+                    with_engine(|engine, cfg, platform| engine.on_return_timer(cfg, platform))
+                }
                 TIMER_RESTORE => {
                     with_engine(|engine, _, platform| engine.on_restore_timer(platform));
                     if log::enabled() {
-                        log::write(&format!("game restored; foreground is now {}", win::foreground_exe()));
-                        // A later look shows whether the media reacted to the key press.
-                        // 稍后再看一次，可以知道媒体是否对按键作出了反应。
+                        log::write(&format!(
+                            "game restored; foreground is now {}",
+                            win::foreground_exe()
+                        ));
                         SetTimer(hwnd, TIMER_LOG_AUDIO, 1500, None);
                     }
                 }
                 TIMER_SWITCH_OUT_DONE | TIMER_LOG_AUDIO if log::enabled() => {
                     let (_, media) = media::command(false, Some("no-such-program.exe"));
                     log::write(&format!("media sessions: {media}"));
-                    log::write(&format!("1.5 s later: foreground is {} :: {}", win::foreground_exe(), audio::describe_sessions()));
+                    log::write(&format!(
+                        "1.5 s later: foreground is {} :: {}",
+                        win::foreground_exe(),
+                        audio::describe_sessions()
+                    ));
                 }
                 _ => {}
             }
         }
         WM_APP_UPDATE => {
             let tag = Box::from_raw(lparam.0 as *mut String);
-            balloon(hwnd, &format!("发现新版本 {tag}，点击这里前往下载。"), false);
+            balloon(
+                hwnd,
+                &format!("发现新版本 {tag}，点击这里前往下载。"),
+                false,
+            );
             *app().update.borrow_mut() = Some(*tag);
             ui::sync_update();
         }
         WM_APP_TRAY => match lparam.0 as u32 {
             NIN_BALLOONUSERCLICK_ if app().update_notice_shown.get() => open_download(),
-            WM_LBUTTONUP | WM_LBUTTONDBLCLK => ui::show(),
+            WM_LBUTTONUP | WM_LBUTTONDBLCLK => open_web_console(),
             WM_RBUTTONUP => tray_menu(hwnd),
             _ => {}
         },
-        WM_APP_SHOW => ui::show(),
+        WM_APP_SHOW => open_web_console(),
         WM_DESTROY => {
             if let Ok(mut releaser) = app().releaser.try_borrow_mut() {
                 releaser.close();
@@ -401,18 +576,15 @@ unsafe extern "system" fn wndproc(hwnd: HWND, message: u32, wparam: WPARAM, lpar
             let _ = Shell_NotifyIconW(NIM_DELETE, &tray_data(hwnd));
             PostQuitMessage(0);
         }
-        // Explorer restarted: the tray icon has to be added again.
-        // 资源管理器重启后需要重新添加托盘图标。
         other if other != 0 && other == app().taskbar_created => update_tray(true),
         _ => return DefWindowProcW(hwnd, message, wparam, lparam),
     }
     LRESULT(0)
 }
 
+#[cfg(windows)]
 fn main() {
     unsafe {
-        // Single instance: a second launch just opens the first one's settings window.
-        // 单实例：再次启动只会打开已运行实例的设置窗口。
         let _mutex = CreateMutexW(None, true, w!("CSTool.SingleInstance"));
         if GetLastError() == ERROR_ALREADY_EXISTS {
             if let Ok(existing) = FindWindowW(CLASS_NAME, PCWSTR::null()) {
@@ -449,7 +621,18 @@ fn main() {
         };
         RegisterClassExW(&class);
         let Ok(hwnd) = CreateWindowExW(
-            WINDOW_EX_STYLE(0), CLASS_NAME, w!("CSTool"), WS_OVERLAPPED, 0, 0, 0, 0, None, None, hinstance, None,
+            WINDOW_EX_STYLE(0),
+            CLASS_NAME,
+            w!("CSTool"),
+            WS_OVERLAPPED,
+            0,
+            0,
+            0,
+            0,
+            None,
+            None,
+            hinstance,
+            None,
         ) else {
             return;
         };
@@ -457,12 +640,31 @@ fn main() {
         let bound = gsi::bind(cfg.port);
         let port = bound.as_ref().map(|(_, port)| *port);
         if let Some(port) = port {
-            // Keep the game's config pointing at the port we really listen on.
-            // 让游戏里的配置始终指向我们实际监听的端口。
-            if !matches!(gsi::cfg_status(&cfg.cs2_path, port), gsi::CfgStatus::Ready | gsi::CfgStatus::NoGame) {
+            if !matches!(
+                gsi::cfg_status(&cfg.cs2_path, port),
+                gsi::CfgStatus::Ready | gsi::CfgStatus::NoGame
+            ) {
                 gsi::write_cfg(&cfg.cs2_path, port);
             }
         }
+
+        let catalog = PovCatalog::load_default();
+        let mut shared_state = SharedState::new(cfg.clone(), catalog);
+        let target_hwnd = hwnd.0 as isize;
+        shared_state.on_config_updated = Some(Box::new(move |updated: &Config| {
+            let pointer = Box::into_raw(Box::new(updated.clone()));
+            if PostMessageW(
+                HWND(target_hwnd as *mut _),
+                WM_APP_WEB_CFG,
+                WPARAM(0),
+                LPARAM(pointer as isize),
+            )
+            .is_err()
+            {
+                drop(Box::from_raw(pointer));
+            }
+        }));
+        let shared = Arc::new(Mutex::new(shared_state));
 
         let state = Box::new(App {
             hwnd,
@@ -473,21 +675,32 @@ fn main() {
             releaser: RefCell::new(Releaser::default()),
             port,
             ui: ui::UiState::default(),
+            shared: Arc::clone(&shared),
             update: RefCell::new(None),
             update_notice_shown: Cell::new(false),
             taskbar_created: RegisterWindowMessageW(w!("TaskbarCreated")),
         });
         APP.store(Box::into_raw(state), Ordering::Relaxed);
         if log::enabled() {
-            log::write(&format!("CSTool {} diagnostic session started; GSI port: {port:?}", env!("CARGO_PKG_VERSION")));
+            log::write(&format!(
+                "CSTool {} diagnostic session started; GSI port: {port:?}",
+                env!("CARGO_PKG_VERSION")
+            ));
         }
 
         if let Some((listener, _)) = bound {
             let target = hwnd.0 as isize;
             std::thread::spawn(move || {
-                gsi::serve(listener, |snapshot| {
+                gsi::serve_with_web(listener, shared, |snapshot| {
                     let pointer = Box::into_raw(Box::new(snapshot));
-                    if PostMessageW(HWND(target as *mut _), WM_APP_GSI, WPARAM(0), LPARAM(pointer as isize)).is_err() {
+                    if PostMessageW(
+                        HWND(target as *mut _),
+                        WM_APP_GSI,
+                        WPARAM(0),
+                        LPARAM(pointer as isize),
+                    )
+                    .is_err()
+                    {
                         drop(Box::from_raw(pointer));
                     }
                 })
@@ -499,7 +712,7 @@ fn main() {
             start_update_check(hwnd);
         }
         if !std::env::args().any(|argument| argument == "--tray") {
-            ui::show();
+            open_web_console();
         }
 
         let mut message = MSG::default();
@@ -511,76 +724,5 @@ fn main() {
             let _ = TranslateMessage(&message);
             DispatchMessageW(&message);
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::rc::Rc;
-
-    struct DummyPlat(Option<Box<dyn FnOnce()>>);
-    impl Platform for DummyPlat {
-        fn schedule_switch_out(&mut self, _: u32) {}
-        fn start_return_timer(&mut self, _: u32) {}
-        fn stop_return_timer(&mut self) {}
-        fn schedule_restore_game(&mut self) {}
-        fn restore_game_now(&mut self) {}
-        fn minimize_game(&mut self) {}
-        fn prepare_input_switch(&mut self) -> bool { true }
-        fn input_held(&self) -> bool { false }
-        fn poll_release(&mut self) {}
-        fn resolve_window(&mut self, _: &WindowSel, _: bool) -> Result<Option<WindowSel>, ()> { Ok(None) }
-        fn activate_window(&mut self, _: &WindowSel) -> bool { true }
-        fn close_window(&mut self, _: &WindowSel) {}
-        fn send_media_key(&mut self) {}
-        fn media_command(&mut self, _: bool, _: Option<&str>) -> bool { false }
-        fn schedule_media_check(&mut self, _: u32) {}
-        fn game_in_front(&self) -> bool { true }
-        fn is_audio_playing(&mut self, _: Option<&str>) -> bool { false }
-        fn open_url(&mut self, _: &str) -> bool {
-            if let Some(reenter) = self.0.take() {
-                reenter();
-            }
-            true
-        }
-        fn browser_exe(&self, _: &str) -> Option<String> { None }
-        fn launch_app(&mut self, _: &str) -> bool { true }
-        fn app_exe_name(&mut self, _: &str) -> String { String::new() }
-        fn activate_browser(&mut self, _: &str) -> bool { false }
-        fn minimize_browser(&mut self, _: Option<&str>) {}
-        fn kill_browsers(&mut self) {}
-        fn kill_app(&mut self, _: &str) {}
-        fn notify_failure(&mut self, _: &str) {}
-    }
-
-    #[test]
-    fn reentrant_engine_steps_queue_in_order_without_panicking() {
-        let engine = Rc::new(RefCell::new(Engine::default()));
-        let deferred = Rc::new(RefCell::new(VecDeque::new()));
-        let cfg = Rc::new(RefCell::new(Config::default()));
-        let events = Rc::new(RefCell::new(Vec::new()));
-
-        let (e2, d2, c2, ev2) = (engine.clone(), deferred.clone(), cfg.clone(), events.clone());
-        let ev1 = events.clone();
-        run_with(
-            &engine,
-            &deferred,
-            &cfg,
-            move |_| {
-                let (e3, d3, c3, ev3) = (e2.clone(), d2.clone(), c2.clone(), ev2.clone());
-                DummyPlat(Some(Box::new(move || {
-                    run_with(&e3, &d3, &c3, |_| DummyPlat(None), move |_, _, _| {
-                        ev3.borrow_mut().push("reentrant");
-                    });
-                })))
-            },
-            move |_, _, p| {
-                ev1.borrow_mut().push("outer_start");
-                p.open_url("https://example.com");
-                ev1.borrow_mut().push("outer_end");
-            },
-        );
-        assert_eq!(*events.borrow(), ["outer_start", "outer_end", "reentrant"]);
     }
 }

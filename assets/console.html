@@ -1,0 +1,587 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>CSTool POV 控制台</title>
+<style>
+  :root {
+    --bg: #0b0f15;
+    --panel: #131a24;
+    --panel-2: #0f151e;
+    --border: #222c3b;
+    --text: #e7edf5;
+    --muted: #8796ab;
+    --accent: #f59e2b;
+    --accent-soft: rgba(245, 158, 43, .14);
+    --green: #3fb950;
+    --red: #f85149;
+    --blue: #58a6ff;
+    --radius: 12px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    font-size: 14px; line-height: 1.55;
+  }
+  a { color: var(--blue); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  code { background: #0a0e14; border: 1px solid var(--border); border-radius: 5px; padding: 0 5px; font-size: 12px; }
+
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 18px 18px 60px; }
+
+  /* Top bar */
+  .topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .logo { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center;
+    background: linear-gradient(135deg, #f59e2b, #e8590c); color: #111; font-weight: 800; font-size: 15px; }
+  .brand h1 { margin: 0; font-size: 18px; }
+  .brand .sub { color: var(--muted); font-size: 12px; }
+  .pill { display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px; border-radius: 999px;
+    border: 1px solid var(--border); background: var(--panel); font-size: 12px; color: var(--muted); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .dot.on { background: var(--green); box-shadow: 0 0 0 3px rgba(63,185,80,.2); }
+  .dot.off { background: var(--red); }
+
+  /* Status strip */
+  .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
+  @media (max-width: 760px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .stat { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 11px 13px; }
+  .stat .k { font-size: 12px; color: var(--muted); }
+  .stat .v { font-size: 16px; font-weight: 650; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* Onboarding */
+  .guide { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
+  @media (max-width: 760px) { .guide { grid-template-columns: 1fr; } }
+  .step { display: flex; gap: 10px; align-items: flex-start; background: var(--panel-2); border: 1px dashed var(--border);
+    border-radius: var(--radius); padding: 11px 13px; }
+  .step .n { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center;
+    background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 700; }
+  .step.done { border-style: solid; border-color: rgba(63,185,80,.45); }
+  .step.done .n { background: rgba(63,185,80,.18); color: var(--green); }
+  .step b { display: block; font-size: 13px; }
+  .step span { color: var(--muted); font-size: 12px; }
+
+  /* Layout */
+  .grid { display: grid; grid-template-columns: 360px minmax(0, 1fr); gap: 16px; align-items: start; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; margin-bottom: 16px; }
+  .card h2 { margin: 0 0 4px; font-size: 15px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .card .desc { margin: 0 0 12px; color: var(--muted); font-size: 12px; }
+
+  label.f { display: block; font-size: 12px; color: var(--muted); margin: 12px 0 5px; }
+  select, input[type="text"], input[type="number"] {
+    width: 100%; background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 8px 10px; font-size: 13px; outline: none; transition: border-color .15s;
+  }
+  select:focus, input:focus { border-color: var(--accent); }
+  .row { display: flex; gap: 10px; }
+  .row > * { flex: 1; min-width: 0; }
+
+  .seg { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--panel-2); border: 1px solid var(--border);
+    border-radius: 9px; padding: 3px; gap: 3px; }
+  .seg button { border: 0; background: transparent; color: var(--muted); padding: 7px 4px; border-radius: 7px; font-size: 12px; cursor: pointer; }
+  .seg button.active { background: var(--accent); color: #111; font-weight: 650; }
+
+  .check { display: flex; gap: 8px; align-items: flex-start; margin-top: 12px; font-size: 13px; cursor: pointer; }
+  .check input { margin-top: 3px; }
+
+  button.btn { cursor: pointer; border: 1px solid var(--border); background: #1b2433; color: var(--text);
+    border-radius: 8px; padding: 8px 13px; font-size: 13px; font-weight: 550; transition: border-color .15s, opacity .15s; }
+  button.btn:hover { border-color: var(--accent); }
+  button.btn:disabled { opacity: .5; cursor: not-allowed; }
+  button.primary { background: var(--accent); color: #111; border-color: var(--accent); }
+  button.ghost { background: transparent; }
+  button.sm { padding: 4px 9px; font-size: 12px; }
+  .actions { display: flex; gap: 8px; margin-top: 16px; }
+  .actions .btn { flex: 1; }
+  .dirty-hint { font-size: 12px; color: var(--accent); margin-top: 8px; min-height: 18px; }
+
+  details.adv { margin-top: 12px; border-top: 1px solid var(--border); padding-top: 10px; }
+  details.adv summary { cursor: pointer; color: var(--muted); font-size: 12px; }
+
+  /* Now playing */
+  .now { border-radius: 10px; padding: 14px; margin-bottom: 14px;
+    background: linear-gradient(135deg, rgba(245,158,43,.13), rgba(88,166,255,.07)); border: 1px solid rgba(245,158,43,.38); }
+  .now.empty { background: var(--panel-2); border: 1px dashed var(--border); }
+  .now .label { font-size: 12px; color: var(--muted); }
+  .now .title { font-size: 15px; font-weight: 650; margin: 4px 0 8px; word-break: break-all; }
+  .now .meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .now .ops { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+
+  .tag { display: inline-block; font-size: 11px; padding: 1px 8px; border-radius: 6px; background: #0c121a;
+    border: 1px solid var(--border); color: var(--blue); white-space: nowrap; }
+  .tag.player { color: var(--accent); }
+  .tag.lock { color: var(--green); border-color: rgba(63,185,80,.4); }
+
+  /* Filters */
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
+  .chip { cursor: pointer; border: 1px solid var(--border); background: var(--panel-2); color: var(--muted);
+    border-radius: 999px; padding: 3px 11px; font-size: 12px; user-select: none; }
+  .chip.active { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+  .chip .c { opacity: .7; margin-left: 4px; }
+
+  .toolbar { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; }
+  .toolbar input { flex: 1; }
+  .count { color: var(--muted); font-size: 12px; white-space: nowrap; }
+
+  .list { display: flex; flex-direction: column; gap: 6px; max-height: 560px; overflow-y: auto; padding-right: 2px; }
+  .item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center;
+    background: var(--panel-2); border: 1px solid var(--border); border-radius: 9px; padding: 9px 11px; }
+  .item.current { border-color: var(--accent); }
+  .item .t { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .item .m { display: flex; gap: 6px; margin-top: 3px; flex-wrap: wrap; }
+  .item .ops { display: flex; gap: 6px; }
+  .empty-box { text-align: center; color: var(--muted); padding: 30px 10px; border: 1px dashed var(--border); border-radius: 10px; }
+
+  .drop { border: 1px dashed var(--border); border-radius: 10px; padding: 16px; text-align: center; color: var(--muted);
+    font-size: 12px; cursor: pointer; transition: border-color .15s, background .15s; }
+  .drop:hover, .drop.over { border-color: var(--accent); background: var(--accent-soft); color: var(--text); }
+
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(20px); opacity: 0;
+    background: #1d2634; border: 1px solid var(--accent); color: var(--text); padding: 9px 16px; border-radius: 9px;
+    font-size: 13px; transition: all .2s; pointer-events: none; z-index: 50; }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  .toast.err { border-color: var(--red); }
+  .foot { text-align: center; color: var(--muted); font-size: 12px; margin-top: 10px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <div class="brand">
+      <div class="logo">CS</div>
+      <div>
+        <h1>CSTool POV 控制台</h1>
+        <div class="sub">阵亡自动看职业哥 POV · 设置好后可直接关闭本页，不影响游戏帧数</div>
+      </div>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;">
+      <span class="pill"><span class="dot" id="conn-dot"></span><span id="conn-text">连接中…</span></span>
+      <span class="pill" id="mode-pill">-</span>
+    </div>
+  </div>
+
+  <section class="stats">
+    <div class="stat"><div class="k">当前地图</div><div class="v" id="st-map">-</div></div>
+    <div class="stat"><div class="k">回合阶段</div><div class="v" id="st-round">-</div></div>
+    <div class="stat"><div class="k">血量 / 阵营</div><div class="v" id="st-hp">-</div></div>
+    <div class="stat"><div class="k">片单数量</div><div class="v" id="st-cat">0</div></div>
+  </section>
+
+  <section class="guide">
+    <div class="step" id="g1"><div class="n">1</div><div><b>连上 CS2</b><span>启动游戏后此处变绿（首次需重启 CS2）</span></div></div>
+    <div class="step" id="g2"><div class="n">2</div><div><b>选择选手并保存</b><span>切换目标选「POV 自动匹配」</span></div></div>
+    <div class="step" id="g3"><div class="n">3</div><div><b>准备好片单</b><span>导入全量片单或手动添加视频</span></div></div>
+  </section>
+
+  <div class="grid">
+    <!-- Left column: settings -->
+    <div>
+      <div class="card">
+        <h2>切屏设置</h2>
+        <p class="desc">修改后点击「保存设置」立即生效。</p>
+
+        <label class="f">切屏模式</label>
+        <div class="seg" id="seg-mode">
+          <button data-v="auto">阵亡自动切出</button>
+          <button data-v="return_only">仅自动切回</button>
+          <button data-v="off">停用</button>
+        </div>
+
+        <label class="f">阵亡后打开</label>
+        <select id="cfg-target">
+          <option value="pov">POV 自动匹配（推荐）</option>
+          <option value="url">固定网页</option>
+          <option value="window">已打开的窗口（原生设置中选择）</option>
+          <option value="app">本地程序（原生设置中选择）</option>
+        </select>
+
+        <label class="f">想学的选手</label>
+        <input type="text" id="cfg-player" list="player-list" placeholder="输入或选择，如 donk；留空=任意选手" />
+        <datalist id="player-list"></datalist>
+
+        <label class="f">地图</label>
+        <select id="cfg-map"></select>
+
+        <label class="f">附加动作</label>
+        <select id="cfg-action">
+          <option value="pause">切出时播放，切回时自动暂停（推荐）</option>
+          <option value="none">什么都不做</option>
+          <option value="close">切回时关闭浏览器</option>
+        </select>
+
+        <div class="row">
+          <div>
+            <label class="f">阵亡后等待（秒）</label>
+            <input type="number" id="cfg-delay" min="0" max="10" />
+          </div>
+          <div>
+            <label class="f">切回前等待（秒）</label>
+            <input type="number" id="cfg-return-delay" min="0" max="10" />
+          </div>
+        </div>
+
+        <details class="adv">
+          <summary>高级选项</summary>
+          <label class="f">兜底网址（片单里找不到时打开）</label>
+          <input type="text" id="cfg-url" placeholder="https://space.bilibili.com/372881010" />
+          <label class="check">
+            <input type="checkbox" id="cfg-fallback" />
+            <span>所选选手没有这张图的 POV 时，改看同图其他选手</span>
+          </label>
+        </details>
+
+        <div class="actions">
+          <button class="btn primary" id="btn-save" onclick="saveConfig()">保存设置</button>
+          <button class="btn" onclick="nextPov()">换下一部</button>
+        </div>
+        <div class="dirty-hint" id="dirty-hint"></div>
+      </div>
+
+      <div class="card">
+        <h2>手动添加视频</h2>
+        <p class="desc">粘贴任意 B 站视频链接，零代码加入片单。</p>
+        <label class="f">视频链接</label>
+        <input type="text" id="add-url" placeholder="https://www.bilibili.com/video/BV..." />
+        <div class="row">
+          <div>
+            <label class="f">选手</label>
+            <input type="text" id="add-player" list="player-list" placeholder="如 JamYoung" />
+          </div>
+          <div>
+            <label class="f">地图</label>
+            <select id="add-map"></select>
+          </div>
+        </div>
+        <label class="f">标题（可选）</label>
+        <input type="text" id="add-title" placeholder="留空自动生成" />
+        <div class="actions"><button class="btn primary" onclick="addManualPov()">添加到片单</button></div>
+      </div>
+
+      <div class="card">
+        <h2>导入全量片单</h2>
+        <p class="desc">按 README「方法 B」生成 <code>pov_catalog.json</code> 后，拖到下面或点击选择。导入会覆盖当前片单。</p>
+        <div class="drop" id="drop-zone">把 <b>pov_catalog.json</b> 拖到这里，或点击选择文件</div>
+        <input type="file" id="cat-file" accept=".json,application/json" hidden />
+      </div>
+    </div>
+
+    <!-- Right column: now playing + catalog -->
+    <div>
+      <div class="card">
+        <h2>下次阵亡将播放</h2>
+        <div id="now-box" class="now empty"><div class="label">加载中…</div></div>
+      </div>
+
+      <div class="card">
+        <h2>片单 <span class="count" id="list-count"></span></h2>
+        <div class="chips" id="map-chips"></div>
+        <div class="toolbar">
+          <input type="text" id="q-search" placeholder="搜索标题 / 选手 / BV 号…" />
+          <label class="check" style="margin:0;white-space:nowrap;">
+            <input type="checkbox" id="only-player" checked /><span>只看所选选手</span>
+          </label>
+        </div>
+        <div class="list" id="cat-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="foot">CSTool POV · 仅使用 CS2 官方 GSI 游戏状态接口，不读取游戏内存</div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const MAPS = [
+  ['de_mirage', 'Mirage', '荒漠迷城'],
+  ['de_inferno', 'Inferno', '炼狱小镇'],
+  ['de_dust2', 'Dust2', '炙热沙城2'],
+  ['de_ancient', 'Ancient', '远古遗迹'],
+  ['de_anubis', 'Anubis', '阿努比斯'],
+  ['de_nuke', 'Nuke', '核子危机'],
+  ['de_overpass', 'Overpass', '死亡游乐园'],
+  ['de_vertigo', 'Vertigo', '陨命大厦'],
+  ['de_train', 'Train', '列车停放站'],
+];
+const MAP_NAME = Object.fromEntries(MAPS.map(([id, en, zh]) => [id, `${en} ${zh}`]));
+const ROUND_TEXT = { freezetime: '买枪阶段', live: '进行中', over: '回合结束' };
+
+let stateData = null;
+let catalogData = { items: [], players: [], maps: [] };
+let mapFilter = '';
+let dirty = false;
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const mapLabel = (id) => MAP_NAME[id] || id || '未标注';
+
+function toast(msg, err) {
+  const el = $('toast');
+  el.textContent = msg;
+  el.className = 'toast show' + (err ? ' err' : '');
+  clearTimeout(el._t);
+  el._t = setTimeout(() => { el.className = 'toast'; }, 2400);
+}
+
+async function api(path, opts) {
+  const res = await fetch(path, opts);
+  const text = await res.text();
+  let data;
+  try { data = JSON.parse(text); } catch { data = { error: text || res.statusText }; }
+  if (!res.ok && !data.error) data.error = res.statusText;
+  return data;
+}
+
+function fillMapSelects() {
+  const auto = '<option value="">自动跟随 CS2 当前地图</option>';
+  const opts = MAPS.map(([id, en, zh]) => `<option value="${id}">${en}（${zh}）</option>`).join('');
+  $('cfg-map').innerHTML = auto + opts;
+  $('add-map').innerHTML = opts;
+}
+
+/* ---------- Settings form ---------- */
+function currentMode() {
+  const btn = document.querySelector('#seg-mode button.active');
+  return btn ? btn.dataset.v : 'auto';
+}
+function setMode(v) {
+  document.querySelectorAll('#seg-mode button').forEach(b => b.classList.toggle('active', b.dataset.v === v));
+}
+function markDirty() {
+  dirty = true;
+  $('dirty-hint').textContent = '有未保存的修改';
+}
+function fillForm(cfg) {
+  setMode(!cfg.enabled ? 'off' : (cfg.auto_switch_out ? 'auto' : 'return_only'));
+  $('cfg-target').value = cfg.target_type;
+  $('cfg-player').value = cfg.pov_player || '';
+  $('cfg-map').value = cfg.pov_map_override || '';
+  $('cfg-action').value = cfg.action;
+  $('cfg-delay').value = cfg.delay;
+  $('cfg-return-delay').value = cfg.return_delay;
+  $('cfg-url').value = cfg.url || '';
+  $('cfg-fallback').checked = !!cfg.pov_fallback_any_player;
+  dirty = false;
+  $('dirty-hint').textContent = '';
+}
+
+/* ---------- Render ---------- */
+function renderState() {
+  if (!stateData) return;
+  const { config, live_snapshot: s, current_pov, catalog_count, gsi_connected } = stateData;
+
+  $('conn-dot').className = 'dot ' + (gsi_connected ? 'on' : 'off');
+  $('conn-text').textContent = gsi_connected ? '已连接 CS2' : '未收到游戏数据';
+  $('mode-pill').textContent = !config.enabled ? '已停用'
+    : config.target_type === 'pov' ? 'POV 自动匹配' : ({ url: '固定网页', window: '窗口', app: '本地程序' }[config.target_type] || config.target_type);
+
+  $('st-map').textContent = s.map_name ? mapLabel(s.map_name) : '未进入地图';
+  $('st-round').textContent = ROUND_TEXT[s.round_phase] || s.round_phase || '-';
+  $('st-hp').textContent = s.has_player ? `${s.health} HP · ${s.team || '-'}` : '-';
+  $('st-cat').textContent = `${catalog_count} 部`;
+
+  $('g1').classList.toggle('done', !!gsi_connected);
+  $('g2').classList.toggle('done', config.enabled && config.target_type === 'pov');
+  $('g3').classList.toggle('done', catalog_count > 0);
+
+  if (!dirty) fillForm(config);
+
+  const box = $('now-box');
+  if (current_pov) {
+    const locked = config.pov_pinned_bvid && config.pov_pinned_bvid === current_pov.bvid;
+    const mapSrc = config.pov_map_override ? '手动指定地图' : (s.map_name ? '跟随当前地图' : '未进图，按设置匹配');
+    box.className = 'now';
+    box.innerHTML = `
+      <div class="label">${esc(mapSrc)}</div>
+      <div class="title">${esc(current_pov.title)}</div>
+      <div class="meta">
+        <span class="tag player">${esc(current_pov.player || '未知选手')}</span>
+        <span class="tag">${esc(mapLabel(current_pov.map))}</span>
+        ${locked ? '<span class="tag lock">已锁定</span>' : ''}
+      </div>
+      <div class="ops">
+        <a href="${esc(current_pov.url)}" target="_blank" rel="noopener"><button class="btn sm">预览</button></a>
+        <button class="btn sm" onclick="nextPov()">换下一部</button>
+        ${locked ? '<button class="btn sm ghost" onclick="pinPov(\'\')">取消锁定</button>' : ''}
+      </div>`;
+  } else {
+    box.className = 'now empty';
+    const why = catalog_count === 0 ? '片单为空，请先导入或手动添加视频。'
+      : config.target_type !== 'pov' ? '当前目标不是「POV 自动匹配」。'
+      : '没有匹配当前选手和地图的视频，阵亡时将打开兜底网址。';
+    box.innerHTML = `<div class="label">${esc(why)}</div>`;
+  }
+  renderList();
+}
+
+function renderChips() {
+  const counts = {};
+  for (const it of catalogData.items || []) counts[it.map || ''] = (counts[it.map || ''] || 0) + 1;
+  const total = (catalogData.items || []).length;
+  const chips = [`<span class="chip ${mapFilter === '' ? 'active' : ''}" data-m="">全部<span class="c">${total}</span></span>`];
+  for (const [id, en] of MAPS) {
+    if (!counts[id]) continue;
+    chips.push(`<span class="chip ${mapFilter === id ? 'active' : ''}" data-m="${id}">${en}<span class="c">${counts[id]}</span></span>`);
+  }
+  $('map-chips').innerHTML = chips.join('');
+}
+
+function renderList() {
+  const items = catalogData.items || [];
+  const q = $('q-search').value.trim().toLowerCase();
+  const onlyPlayer = $('only-player').checked;
+  const player = (stateData?.config?.pov_player || '').toLowerCase();
+  const curBvid = stateData?.current_pov?.bvid || '';
+  const pinned = stateData?.config?.pov_pinned_bvid || '';
+
+  const filtered = items.filter(it => {
+    if (mapFilter && it.map !== mapFilter) return false;
+    if (onlyPlayer && player && (it.player || '').toLowerCase() !== player) return false;
+    if (!q) return true;
+    return [it.title, it.player, it.map, it.bvid].some(f => (f || '').toLowerCase().includes(q));
+  });
+
+  $('list-count').textContent = `${filtered.length} / ${items.length}`;
+  const shown = filtered.slice(0, 200);
+  if (!shown.length) {
+    $('cat-list').innerHTML = `<div class="empty-box">${items.length ? '没有符合条件的视频，试试换个地图或取消「只看所选选手」' : '片单为空：可在左侧手动添加，或导入全量片单'}</div>`;
+    return;
+  }
+  $('cat-list').innerHTML = shown.map(it => `
+    <div class="item ${it.bvid === curBvid ? 'current' : ''}">
+      <div style="min-width:0;">
+        <div class="t" title="${esc(it.title)}">${esc(it.title)}</div>
+        <div class="m">
+          <span class="tag player">${esc(it.player || '未知')}</span>
+          <span class="tag">${esc(mapLabel(it.map))}</span>
+          ${it.bvid === pinned ? '<span class="tag lock">已锁定</span>' : ''}
+        </div>
+      </div>
+      <div class="ops">
+        <a href="${esc(it.url)}" target="_blank" rel="noopener"><button class="btn sm ghost">预览</button></a>
+        <button class="btn sm" data-pin="${esc(it.bvid)}">${it.bvid === pinned ? '已锁定' : '锁定播放'}</button>
+      </div>
+    </div>`).join('') + (filtered.length > 200 ? `<div class="empty-box">仅显示前 200 条，请用搜索缩小范围</div>` : '');
+}
+
+function renderPlayers() {
+  $('player-list').innerHTML = (catalogData.players || []).map(p => `<option value="${esc(p)}">`).join('');
+}
+
+/* ---------- Actions ---------- */
+async function saveConfig(extra) {
+  const mode = currentMode();
+  const payload = Object.assign({
+    enabled: mode !== 'off',
+    auto_switch_out: mode === 'auto',
+    target_type: $('cfg-target').value,
+    pov_player: $('cfg-player').value.trim(),
+    pov_map_override: $('cfg-map').value,
+    delay: Math.max(0, Math.min(10, Number($('cfg-delay').value || 0))),
+    return_delay: Math.max(0, Math.min(10, Number($('cfg-return-delay').value || 0))),
+    action: $('cfg-action').value,
+    url: $('cfg-url').value.trim(),
+    pov_fallback_any_player: $('cfg-fallback').checked,
+  }, extra || {});
+  const res = await api('/api/config', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+  });
+  if (res.error) return toast('保存失败：' + res.error, true);
+  stateData = res;
+  dirty = false;
+  renderState();
+  if (!extra) toast('设置已保存');
+}
+
+async function pinPov(bvid) {
+  await saveConfig(bvid ? { target_type: 'pov', pov_pinned_bvid: bvid } : { pov_pinned_bvid: '' });
+  toast(bvid ? '已锁定，下次阵亡播放这部' : '已取消锁定');
+}
+
+async function nextPov() {
+  const res = await api('/api/pov/next', { method: 'POST', body: '{}' });
+  if (res.error) return toast('切换失败：' + res.error, true);
+  stateData = res;
+  renderState();
+  toast('已换到下一部');
+}
+
+async function importCatalogText(text) {
+  const res = await api('/api/catalog', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: text,
+  });
+  if (res.error) return toast('导入失败：' + res.error, true);
+  await refreshAll();
+  toast(`已导入 ${res.count || 0} 部 POV`);
+}
+
+async function addManualPov() {
+  const url = $('add-url').value.trim();
+  if (!/^https?:\/\//i.test(url)) return toast('请粘贴以 http 开头的视频链接', true);
+  const res = await api('/api/catalog/add', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      url, player: $('add-player').value.trim(), map: $('add-map').value, title: $('add-title').value.trim(),
+    }),
+  });
+  if (res.error) return toast('添加失败：' + res.error, true);
+  $('add-url').value = '';
+  $('add-title').value = '';
+  await refreshAll();
+  toast(`已添加，片单共 ${res.count || 0} 部`);
+}
+
+async function refreshAll() {
+  const [cat, st] = await Promise.all([api('/api/catalog'), api('/api/state')]);
+  if (!cat.error) catalogData = cat;
+  if (!st.error) stateData = st;
+  renderPlayers();
+  renderChips();
+  renderState();
+}
+
+/* ---------- Wiring ---------- */
+fillMapSelects();
+document.querySelectorAll('#seg-mode button').forEach(b => b.addEventListener('click', () => { setMode(b.dataset.v); markDirty(); }));
+['cfg-target', 'cfg-player', 'cfg-map', 'cfg-action', 'cfg-delay', 'cfg-return-delay', 'cfg-url', 'cfg-fallback']
+  .forEach(id => { $(id).addEventListener('input', markDirty); $(id).addEventListener('change', markDirty); });
+$('cfg-player').addEventListener('change', renderList);
+$('q-search').addEventListener('input', renderList);
+$('only-player').addEventListener('change', renderList);
+$('map-chips').addEventListener('click', e => {
+  const chip = e.target.closest('.chip');
+  if (!chip) return;
+  mapFilter = chip.dataset.m;
+  renderChips();
+  renderList();
+});
+$('cat-list').addEventListener('click', e => {
+  const btn = e.target.closest('button[data-pin]');
+  if (btn) pinPov(btn.dataset.pin);
+});
+$('add-url').addEventListener('keydown', e => { if (e.key === 'Enter') addManualPov(); });
+
+const drop = $('drop-zone');
+drop.addEventListener('click', () => $('cat-file').click());
+$('cat-file').addEventListener('change', async () => {
+  const f = $('cat-file').files[0];
+  if (f) await importCatalogText(await f.text());
+  $('cat-file').value = '';
+});
+['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', async e => {
+  const f = e.dataTransfer.files[0];
+  if (f) await importCatalogText(await f.text());
+});
+
+refreshAll();
+setInterval(async () => {
+  const st = await api('/api/state').catch(() => null);
+  if (st && !st.error) { stateData = st; renderState(); }
+}, 3000);
+</script>
+</body>
+</html>

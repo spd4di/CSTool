@@ -1,2 +1,10 @@
 /target
 /CS2Toolkit
+.vscode/
+__pycache__/
+*.pyc
+.DS_Store
+
+# Raw exports from yt-dlp / Bilibili (may contain account info)
+videos.json
+cookies.txt

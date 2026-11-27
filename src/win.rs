@@ -255,8 +255,7 @@ pub fn send_media_key() {
 }
 
 pub fn is_browser_exe(name: &str) -> bool {
-    let name = file_name(name);
-    BROWSERS.contains(&name.as_str())
+    cstool::is_browser_exe(&file_name(name))
 }
 
 fn valid_browser_exe(raw_path: &str) -> Option<String> {

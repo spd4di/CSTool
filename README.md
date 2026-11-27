@@ -1,97 +1,116 @@
-# CSTool 死亡切屏
+# CSTool POV —— CS2 阵亡自动看职业哥第一视角（POV）
 
-一个只有约 300 KB 的 Windows 托盘小工具：在 `Counter-Strike 2` 中死亡后自动切到你选定的窗口、网页或程序，新回合开始时自动切回游戏。
+一个只有几百 KB 的 Windows 小工具：**你在 CS2 里阵亡后，自动切出浏览器播放“当前地图 + 你想学的职业哥”B 站 POV 教学；下一回合开始时自动暂停视频并切回游戏。**
 
-A ~300 KB Windows tray tool: when you die in `Counter-Strike 2` it switches to a window, web page or program you chose, and switches back to the game when the next round starts.
+- **自动识别你正在打哪张图**：排进 Mirage 自动看 Mirage 的 POV，换到 Inferno 自动切 Inferno 的视频。
+- **同一局不重复开网页**：同一张图每次阵亡，直接续播刚才的视频进度；新回合买枪时自动暂停，不吵游戏声音。
+- **零常驻性能损耗**：设置界面跑在浏览器里，开打前关掉网页，后台几乎不占 CPU 和内存。
+- **安全不封号**：只接收 CS2 官方提供的游戏状态信息（GSI），**不读取游戏内存、不注入游戏进程**。
 
-## 来源与致谢
+---
 
-本项目把 [CS2Toolkit](https://github.com/thok404/CS2Toolkit) 中的“死亡一键切屏”功能单独移植为 Rust 程序，切屏逻辑移植自该项目的 `app/logic/visual_handler.py`、`application_windows.py`、`input_release.py` 和 `cs2_window.py`。
+## 零基础 3 步上手教程
 
-- 原作者：Moon4Quartz（[clover-233/CS2Toolkit](https://github.com/clover-233/CS2Toolkit)）
-- 修复版维护者：[thok404/CS2Toolkit](https://github.com/thok404/CS2Toolkit)
+### 准备：下载软件
+前往本仓库右上角 / 右侧的 **Releases**（或 **Actions** 最新构建产物），下载 `cstool.exe`，放到电脑任意文件夹即可，无需安装。
 
-本项目是独立的衍生作品，不是 CS2Toolkit 的官方版本；使用中遇到的问题请不要反馈给上述作者。
+### 第 1 步：启动软件，连上 CS2
+1. 双击运行 **`cstool.exe`**，电脑右下角托盘会出现软件图标，同时浏览器会自动打开设置页面 `http://127.0.0.1:3210/`。
+2. **第一次使用请重启一次 CS2**（软件会自动把连接配置写入 CS2 文件夹，游戏只在启动时读取一次）。
 
-## 功能
+### 第 2 步：选好你想学的选手
+在打开的网页控制台 `http://127.0.0.1:3210/` 左侧「切屏设置」中：
+1. **切屏模式**：点 `阵亡自动切出`
+2. **阵亡后打开**：选 `POV 自动匹配（推荐）`
+3. **想学的选手**：输入或从下拉中选你想看的职业哥（例如 `donk`、`m0NESY`、`ZywOo`、`NiKo`、`ropz` 等）
+4. **地图**：保持默认的 **`自动跟随 CS2 当前地图`**
+5. **附加动作**：选 `切出时播放，切回时自动暂停（推荐）`
+6. 点击 **`保存设置`**，页面顶部三个步骤都变绿就说明准备好了。然后**直接关掉这个网页标签就行**（不影响后台运行，打游戏不掉帧）。
 
-- 三种切换目标：当前已打开的应用窗口、网页、本地程序
-- “延迟切出”和“延迟切回”，各 0～10 秒。“仅自动切回”模式同样使用“延迟切回”设置。
-- 附加动作：切回时关闭目标，或者切出时播放媒体、切回时暂停（直接控制目标程序的媒体，不影响其他正在播放的程序）
-- 切屏模式可选：死亡自动切出并切回、死亡不会自动切出且仅自动切回、停用
-- 可选：切屏前松开按住的键盘键和鼠标键，避免按键卡住
-- 半场过场不会提前切回；观战队友不会触发或打断切屏
-- 托盘常驻，右键菜单可快速启用/停用
-- 启动时检查是否有新版本，有则提示并提供下载入口
+> 软件内置了一份样例片单可直接体验；想要几百部完整视频，看下面👇怎么一键扩充片单。
 
-## 使用
+### 第 3 步：直接进游戏开打
+- **你阵亡后**（默认等待 4 秒看完死亡回放）→ 自动切出浏览器播放该地图的职业哥 POV。
+- **下一回合开始** → 自动暂停视频并切回 CS2。
+- 想换一部视频看？左键点右下角托盘图标打开控制台 → 点 **「换下一部」**；在片单里点 **「锁定播放」** 可以固定看某一部。
 
-1. 运行 `cstool.exe`。首次运行会自动查找 CS2，并在其 `game\csgo\cfg` 文件夹中写入 `gamestate_integration_cstool.cfg`。
-2. **首次写入配置后需要重启一次 CS2**，游戏只在启动时读取这个文件。
-3. 在设置窗口中选择死亡后要切到的目标。
-4. 关闭设置窗口后程序留在系统托盘；用 `cstool.exe --tray` 启动可以不显示设置窗口。
+---
 
-设置保存在 `%LOCALAPPDATA%\CSTool\config.json`。默认监听 `127.0.0.1:3210`，端口被占用时会改用后面的端口并同步更新游戏里的配置。
+## 怎么扩充片单（全量导入 LIM-CS POV / 加入任意其他选手）
 
-## 工作原理
+### 方法 A：在网页里手动加视频（纯点鼠标，无需敲命令）
+打开 `http://127.0.0.1:3210/`，在左侧 **「手动添加视频」** 中粘贴任意 B 站视频链接、填上选手名和地图，点 **「添加到片单」** 即可。想加哪位选手、哪位 UP 主的视频都可以。
 
-程序通过 Valve 官方的 Game State Integration（GSI）接收游戏状态：CS2 把你自己的血量、回合阶段等信息以 HTTP POST 发到本机端口。程序只请求 `provider`、`map`、`round`、`player_id`、`player_state` 五类数据，不读取游戏内存，也不注入游戏进程。
+### 方法 B：一键导入 B 站 UP「LIM-CS POV」的全部视频（推荐）
+> B 站会拦截未登录的批量请求，所以这里借用你**浏览器里已经登录的 B 站账号**拉一次视频列表。全程复制粘贴 3 条命令，约 1 分钟。
 
-程序唯一的联网行为是启动时向 `api.github.com` 查询一次本项目的最新版本号；它不上传任何数据，也不会自动下载或安装。可以在托盘右键菜单中取消勾选“启动时检查更新”来关闭。
+**① 先确认：** 用平时的浏览器（Chrome / Edge / Safari / Firefox）登录一次 [bilibili.com](https://www.bilibili.com)。
 
-由于只能在收到消息后响应，切屏会比死亡略晚一点，具体取决于游戏发送消息和 Windows 切换窗口的速度。
+**② 安装下载工具 `yt-dlp`（只需装一次）：**
 
-## 反馈问题
+| 系统 | 打开哪里 | 输入 |
+| :--- | :--- | :--- |
+| Windows | 开始菜单搜「PowerShell」 | `pip install yt-dlp` |
+| macOS | 启动台搜「终端」 | `brew install yt-dlp` |
 
-如果切屏或媒体控制不符合预期，可以用 `cstool.exe --log` 启动程序，复现一次问题，然后把 `%LOCALAPPDATA%\CSTool\debug.log` 附在 Issue 里。日志只记录切屏步骤、前台程序名和各程序的音频状态，不记录按键内容和窗口内容。不加 `--log` 时不会写日志。
+> 没有 `pip`？先去 [python.org](https://www.python.org/downloads/) 安装 Python，安装时勾选 **Add Python to PATH**。
 
-## 注意
-
-- “切回时强制关闭所有浏览器进程”和“切回时强制关闭该程序的进程”会直接结束进程，未保存的内容会丢失。
-- “松开按住的按键”只在确有按键被按住时短暂安装输入钩子（最长 5 秒），不记录任何键鼠内容。自动切出前如果模拟松键失败，程序会等你实际松手后再切出。等待期间复活会取消这次切出。
-- 修改本地游戏文件夹、使用第三方工具的风险由使用者自行承担。
-
-## 构建
-
-需要 Rust（MSVC 工具链）和 Windows SDK。
-
-```bash
-cargo build --release
-```
+**③ 进入本软件所在的文件夹，依次运行下面两条命令：**
 
 ```bash
-cargo test
+yt-dlp --cookies-from-browser chrome --flat-playlist -J "https://space.bilibili.com/372881010/video" > videos.json
+python3 tools/sync_pov_catalog.py --from-json videos.json --output pov_catalog.json
 ```
 
-图标由 `tools/make_icon.py` 生成（仅用 Python 标准库）。
+- 第一条里的 `chrome` 换成你实际登录 B 站的浏览器：`edge` / `safari` / `firefox`。
+- Windows 上如果提示找不到 `python3`，把第二条开头改成 `python`。
+- 运行完会显示「共 xxx 部视频、热门选手 Top 10、地图分布」，说明已经按选手和地图自动分好类。
+- 想加入默认名单以外的选手：在第二条末尾加上 `--extra-players "选手A,选手B"`。
 
-## 跟进上游改动
+**④ 导入软件：** 打开 `http://127.0.0.1:3210/`，把生成的 **`pov_catalog.json`** 拖进左下角「导入全量片单」框里即可，马上生效。
 
-切屏逻辑移植自 CS2Toolkit 的四个文件。仓库里的 GitHub Actions 每天检查这些文件在上游是否有变化；如果有，会自动开一个带 `upstream-update` 标签的 Issue。移植是手动完成的：处理完之后，把 `.github/upstream-baseline` 改为新的上游提交并关闭 Issue。
+> 以后 UP 主更新了新视频，重新跑一遍第 ③、④ 步就行。
 
-也可以在本地运行同一个检查（需要 GitHub CLI）：
+<details>
+<summary>进阶：不装 yt-dlp，直接用 Cookie 抓取</summary>
+
+浏览器登录 B 站后按 `F12` → Network → 刷新页面 → 任选一条 `api.bilibili.com` 请求 → 复制请求头里的 `SESSDATA=...; buvid3=...`，然后运行（默认自动翻完所有页）：
 
 ```bash
-DRY_RUN=1 bash tools/check_upstream.sh
+python3 tools/sync_pov_catalog.py --mid 372881010 --cookie "SESSDATA=你的值; buvid3=你的值" --output pov_catalog.json
 ```
 
-## 源码结构
+Cookie 等同于你的登录凭证，**不要发给任何人或提交到 GitHub**。
+</details>
 
-| 文件 | 内容 |
-|---|---|
-| `src/engine.rs` | 切屏状态机，不含任何 Windows 调用，带单元测试 |
-| `src/gsi.rs` | GSI 接收服务、消息解析、游戏配置文件 |
-| `src/win.rs` | 窗口查找、切换、最小化、进程处理 |
-| `src/input_release.rs` | 切屏前释放按住的键鼠 |
-| `src/media.rs` | 通过 Windows 媒体会话接口直接播放/暂停目标程序 |
-| `src/audio.rs` | 检测浏览器或目标程序是否正在出声（媒体键后备方案使用） |
-| `src/log.rs` | 可选的诊断日志（`--log`） |
-| `src/update.rs` | 启动时检查 GitHub 上是否有新版本 |
-| `src/ui.rs` | 设置窗口（原生 Windows 控件） |
-| `src/main.rs` | 入口、托盘图标、定时器 |
+---
 
-## 许可证
+## 常见问题（FAQ）
 
-本项目以 `GPL-3.0-only` 发布，详见 [LICENSE](./LICENSE)。CS2Toolkit 同样以 GPL-3.0 发布。
+**Q1：为什么首次打开 B 站视频没有自动播放声音？**
+浏览器默认禁止网页一打开就自动出声。只需要在 Edge / Chrome 地址栏左侧点小锁图标（网站权限）→ 把 **声音** 设为 **允许**，之后每次切出来都会自动播放，切回游戏自动暂停。
 
-本项目不是 Valve 官方产品，也不隶属于 Valve。`Counter-Strike`、`CS2` 等名称和商标归其各自权利人所有。
+**Q2：用这个软件会被 VAC 或平台封号吗？**
+不会。它用的是 Valve 官方自带的 Game State Integration（GSI）本地状态通知机制（和赛场直播 HUD、外设灯效联动是同一套官方接口），不读内存、不改文件、不模拟任何游戏操作。
+
+**Q3：打游戏的时候网页要一直开着吗？**
+**不用！** 设置保存好之后直接关掉控制台网页。软件在托盘里只有几百 KB，对 FPS 几乎零影响。
+
+---
+
+<details>
+<summary>开发者与源码构建说明（普通用户可忽略）</summary>
+
+- **Windows 打包 `.exe`**：推送到 GitHub 后，[build-windows.yml](.github/workflows/build-windows.yml) 会自动在 `windows-latest` 上编译上传 `cstool.exe`；或本机安装 Rust MSVC 工具链运行 `cargo build --release`。
+- **macOS / Linux 预览控制台**：
+  ```bash
+  cargo run --example console_preview
+  ```
+- **运行单元测试**：
+  ```bash
+  cargo test
+  python3 -m unittest discover -s tools -v
+  ```
+- **开源许可**：本项目遵循 GPL-3.0 协议。切屏逻辑移植自 [CS2Toolkit](https://github.com/thok404/CS2Toolkit)（原作者 Moon4Quartz / [clover-233](https://github.com/clover-233/CS2Toolkit)），本项目为独立衍生作品，问题请勿反馈给原作者。
+
+</details>
